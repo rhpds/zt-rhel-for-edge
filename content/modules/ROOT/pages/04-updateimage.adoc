@@ -1,0 +1,182 @@
+If you need to add or remove software from the edge device, you will
+need to update the blueprint and build a new container, serve the new
+container, and pull the changes to the edge device. Typically, the edge
+device can pull the changes on an automated schedule but for the
+purposes of this lab, we will manually pull the changes.
+
+Go into the terminal and enter `+rpm-ostree status+` again.
+
+Go back into the web console.
+
+[arabic]
+. Click on `+Image Builder+`.
+. Click on `+edge_device_blueprint+`.
+. Click on `+Edit packages+`.
+
+.modifybp
+image::../assets/modifybp.png[modifybp]
+
+We’ll add `+tmux+` to this image.
+
+[arabic]
+. Enter `+tmux+` into the search field.
+. Add `+tmux+` to the image.
+. Click on `+Commit+`.
+
+.addtmux
+image::../assets/addtmux.png[addtmux]
+
+Click on `+Commit+` again.
+
+.commitagain
+image::../assets/committmuxconfirm.png[commitagain]
+
+Click `+Create image+`.
+
+.createagain
+image::../assets/createsecondcommit.png[createagain]
+
+We’ll need to create another container with the second commit.
+
+[arabic]
+. Select `+RHEL for Edge Container+`.
+. Enter the url for the currently running instance of the RHEL for Edge
+Container. This is `+http://rhel:8000/repo+`. This parameter enables
+image builder to create an image which contains differences with the
+original commit, so that the update to the edge device only requires
+sending updates rather than a full image, saving bandwidth and storage.
+. Click `+Create+`.
+
+.secondcommit
+image::../assets/secondcommit.png[secondcommit]
+
+Stop and delete the previous running container.
+
+[source,bash]
+----
+podman ps
+----
+
+.podmanrm
+image::../assets/podmanrm.png[podmanrm]
+
+[source,bash]
+----
+podman rm -l -f
+----
+
+.podmandeleted
+image::../assets/podmandeleted.png[podmandeleted]
+
+Now we’ll download the new container image and serve it with podman
+again.
+
+First list the images.
+
+[source,bash]
+----
+composer-cli compose list
+----
+
+.listagain
+image::../assets/listimagesagain.png[listagain]
+
+In this example the guid of the new image is
+`+39125c09-83f6-4e9d-97e7-7307d31f5a6b+`.
+
+Download the image.
+
+[source,bash]
+----
+composer-cli compose image <GUID>
+----
+
+.downloadedimages
+image::../assets/downloadedimages.png[downloadedimages]
+
+We’ll upload the latest image to the local container registry with
+skopeo again.
+
+[source,bash]
+----
+skopeo copy oci-archive:<GUID>-container.tar containers-storage:localhost/<container name of your choice>:latest
+----
+
+skopeo copy
+oci-archive:39125c09-83f6-4e9d-97e7-7307d31f5a6b-container.tar
+container-storage:localhost/edge-container
+
+.skopeocopyagain
+image::../assets/skopeocopyagain.png[skopeocopyagain]
+
+Now serve the podman container again.
+
+[source,bash]
+----
+podman run -d --rm -p 8000:8080 -v /root/edge.ks:/usr/share/nginx/html/edge.ks:z edge-container
+----
+
+Log into the edge device via ssh.
+
+[source,bash]
+----
+> virsh list
+ Id   Name          State
+-----------------------------
+ 3    edge_device   running
+
+> virsh domifaddr edge_device
+ Name       MAC address          Protocol     Address
+-------------------------------------------------------------------------------
+ vnet2      52:54:00:56:fb:66    ipv4         192.168.122.140/24
+
+> ssh -i /root/r4ekey rhel@192.168.122.140
+----
+
+Check for the rpm-ostree update.
+
+[source,bash]
+----
+rpm-ostree upgrade check
+----
+
+.rpm-ostreecheck
+image::../assets/rpmostreesecondcheck.png[rpm-ostreecheck]
+
+The `+rpm-ostree upgrade check+` command automatically detected,
+downloaded, and installed the new update.
+
+[source,bash]
+----
+rpm-ostree status
+----
+
+.upgradedrpmostree
+image::../assets/rpmostreestatusupgraded.png[upgradedrpmostree]
+
+Reboot the edge device to run the upgraded OS.
+
+[source,bash]
+----
+systemctl reboot
+----
+
+SSH back into the edge device.
+
+[source,bash]
+----
+ssh -i r4ekey rhel@192.168.122.140
+----
+
+And check the running version of OS again.
+
+[source,bash]
+----
+rpm-ostree status
+----
+
+.bootedrpmostreestatus
+image::../assets/rpmostreestatusafterreboot.png[bootedrpmostreestatus]
+
+You can see that we are now running on the latest updated rpm-ostree
+image.
